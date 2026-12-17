@@ -383,12 +383,12 @@ serve(async (req: Request) => {
   try {
     // ── Step 1: Pull the Zoho record ───────────────────────────────────
     const record = await getRecord("DocuRide", zoho_deal_id);
-    if (!record) return json(404, { error: `Zoho deal ${zoho_deal_id} not found` });
+    if (!record) return json(404, { error: `Deal ${zoho_deal_id} not found in the CRM` });
 
     // ── Step 2: Look up the store ──────────────────────────────────────
     const storeLocation = text(record.Store_Location);
     if (!storeLocation) {
-      return json(400, { error: "Deal has no Store Location set in Zoho" });
+      return json(400, { error: "Deal has no Store Location set in the CRM" });
     }
 
     const { data: store, error: storeErr } = await supabase

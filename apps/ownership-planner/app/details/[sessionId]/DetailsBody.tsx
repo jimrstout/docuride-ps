@@ -1111,7 +1111,7 @@ export default function DetailsBody({
                                       <span className="tag tag--good">Saved to Deal Jacket</span> {stamp(c.workdrive_saved_at)}
                                       {c.page_count ? `, ${c.page_count} ${c.page_count === 1 ? "page" : "pages"}` : ""}.{" "}
                                       <Control file href={c.workdrive_url}>
-                                        Open in WorkDrive
+                                        Open in document storage
                                       </Control>
                                     </small>
                                   </p>

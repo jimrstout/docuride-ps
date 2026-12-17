@@ -25,12 +25,12 @@ export function folderProblem(deal: DealFolders | null): string | null {
   if (!deal) {
     return (
       "This deal is not in DocuRide DC yet, so it has no Deal Jacket. Generate its documents in DocuRide DC " +
-      "once (V2 Generate Documents), which makes its WorkDrive folders, then try again."
+      "once (V2 Generate Documents), which makes its document folders, then try again."
     );
   }
   if (blank(deal.deal_jacket_folder_id) || blank(deal.signed_documents_folder_id)) {
     return (
-      "This deal has no Deal Jacket or Signed Documents folder in WorkDrive yet. Generate its documents in " +
+      "This deal has no Deal Jacket or Signed Documents folder in document storage yet. Generate its documents in " +
       "DocuRide DC once (V2 Generate Documents), which makes them, then try again."
     );
   }
@@ -45,7 +45,7 @@ export function prefixProblem(provider: { name: string; document_prefix: string 
   if (!provider) return "This contract's provider could not be found, so nothing was saved.";
   if (blank(provider.document_prefix)) {
     return (
-      `${provider.name} has no document prefix, so its documents cannot be sent to WorkDrive. ` +
+      `${provider.name} has no document prefix, so its documents cannot be sent to document storage. ` +
       `Set one in Admin > Providers, then try again.`
     );
   }

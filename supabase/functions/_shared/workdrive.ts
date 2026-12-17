@@ -91,18 +91,18 @@ export async function renameFile(fileId: string, name: string): Promise<void> {
  */
 export function workDriveProblem(err: unknown): string {
   if ((err as { code?: unknown })?.code === "Zoho Sign-In Failed") {
-    return "The Document Center's Zoho login was refused, so nothing was saved to WorkDrive. Ask an administrator to check it.";
+    return "The Document Center's sign-in to document storage was refused, so nothing was saved. Ask an administrator to check it.";
   }
   if (err instanceof WorkDriveError) {
     if (err.status === 401 || err.status === 403 || /scope/i.test(err.code ?? "")) {
       return (
-        `WorkDrive refused the Document Center's Zoho login (${err.code ?? err.status}). It needs the ` +
-        `WorkDrive.files.ALL scope and access to the DocuRide Sale Documents team folder.`
+        `Document storage refused the Document Center's sign-in (${err.code ?? err.status}). It needs the ` +
+        `full file access and access to the DocuRide Sale Documents team folder.`
       );
     }
-    return `WorkDrive did not save the document (${err.code ?? err.status}). Try again shortly.`;
+    return `Document storage did not save the document (${err.code ?? err.status}). Try again shortly.`;
   }
-  return "The document could not be saved to WorkDrive. Try again shortly.";
+  return "The document could not be saved to document storage. Try again shortly.";
 }
 
 export { workDriveFileUrl } from "./workdrive-links.ts";

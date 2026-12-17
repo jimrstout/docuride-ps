@@ -198,7 +198,7 @@ serve(async (req: Request) => {
       const zohoId = String(s.zoho_deal_id);
       try {
         const record = await getRecord("DocuRide", zohoId);
-        if (!record) throw new Error(`Zoho deal ${zohoId} not found`);
+        if (!record) throw new Error(`Deal ${zohoId} not found in the CRM`);
 
         const existingMap = (record[SIGNATURE_MAP_FIELD] as string | null) ?? null;
         const appended = appendSignatureMap(existingMap, out.signatureMapLine);

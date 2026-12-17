@@ -22,7 +22,7 @@ test("the call names the deal by record id or deal number; bad values are refuse
   assert.equal(parseMoveRequest({ record_id: "abc" }).error, "record_id is not a Zoho record id.");
   assert.equal(
     parseMoveRequest({ deal_number: "1", deal_jacket_folder_id: "../x" }).error,
-    "deal_jacket_folder_id is not a WorkDrive folder id."
+    "deal_jacket_folder_id is not a document folder id."
   );
 });
 
