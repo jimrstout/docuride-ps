@@ -39,7 +39,7 @@ export function parseMoveRequest(body: Record<string, unknown>): { request: Move
   if (session !== "" && !UUID.test(session)) return { error: "session_id is not a DocuRide session." };
   if (deal.length > 30) return { error: "deal_number is longer than a deal number can be." };
   for (const [name, v] of [["deal_jacket_folder_id", jacket], ["signed_documents_folder_id", signed]] as const) {
-    if (v !== "" && !FOLDER_ID.test(v)) return { error: `${name} is not a WorkDrive folder id.` };
+    if (v !== "" && !FOLDER_ID.test(v)) return { error: `${name} is not a document folder id.` };
   }
   return {
     request: {

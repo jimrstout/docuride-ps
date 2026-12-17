@@ -78,7 +78,7 @@ test("no Deal Jacket or Signed Documents folder is Missing Folder; no prefix is 
   );
   assert.equal(
     prefixProblem({ name: "BRP", document_prefix: null }),
-    "BRP has no document prefix, so its documents cannot be sent to WorkDrive. Set one in Admin > Providers, then try again."
+    "BRP has no document prefix, so its documents cannot be sent to document storage. Set one in Admin > Providers, then try again."
   );
   assert.equal(prefixProblem({ name: "Riders Advantage", document_prefix: "TA" }), null);
 });

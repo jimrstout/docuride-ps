@@ -94,10 +94,10 @@ async function markFileVoid(
       status: (err as { status?: unknown })?.status ?? null,
       code: (err as { code?: unknown })?.code ?? null,
     });
-    return ` Its file in WorkDrive could not be marked VOID: ${workDriveProblem(err)} Press Void again to retry the rename.`;
+    return ` Its file in document storage could not be marked VOID: ${workDriveProblem(err)} Press Void again to retry the rename.`;
   }
   await supabase.schema("fni").from("agreement_products").update({ workdrive_file_name: name }).eq("id", row.id);
-  return " Its file in WorkDrive is now marked VOID.";
+  return " Its file in document storage is now marked VOID.";
 }
 
 function json(status: number, body: unknown): Response {
