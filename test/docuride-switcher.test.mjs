@@ -21,7 +21,7 @@ function load() {
   return win.DocuRideSwitcher;
 }
 
-const KEY = "sb-fovccigwlcmmzfubpfny-auth-token";
+const KEY = "sb-yowevfcferhbbmpmedqq-auth-token";
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64url");
 function cookieFor(session, chunk = 3500) {
   const data = b64(JSON.stringify(session));

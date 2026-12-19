@@ -158,7 +158,7 @@ jobs:
         if: steps.pick.outputs.slugs != ''
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: fovccigwlcmmzfubpfny
+          PROJECT_REF: yowevfcferhbbmpmedqq
           # Through the environment, never interpolated into the script body.
           SLUGS: ${{ steps.pick.outputs.slugs }}
         run: |
@@ -195,7 +195,7 @@ jobs:
       - name: Smoke-test each deployed function
         if: steps.pick.outputs.slugs != ''
         env:
-          PROJECT_REF: fovccigwlcmmzfubpfny
+          PROJECT_REF: yowevfcferhbbmpmedqq
           SLUGS: ${{ steps.pick.outputs.slugs }}
         run: |
           set -uo pipefail

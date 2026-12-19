@@ -15,14 +15,14 @@
 // tested directly (test/ps-shared-sign-in.test.mjs).
 
 /** The cookie name every DocuRide app uses for this Supabase project (Supabase's default key). */
-export const SHARED_KEY = "sb-fovccigwlcmmzfubpfny-auth-token";
+export const SHARED_KEY = "sb-yowevfcferhbbmpmedqq-auth-token";
 
 /**
  * The project's publishable key. Public by design (every DocuRide page ships
  * it to the browser); it identifies the project and grants nothing alone.
  * Used here only to refresh an expired shared session.
  */
-export const PUBLISHABLE_KEY = "sb_publishable_s4cFTF1i1Wff1m3n7zmg5A_9re6X7yj";
+export const PUBLISHABLE_KEY = "sb_publishable_XdStWEITDlHWs47RZ1n3gg_nSIVY05Z";
 
 const CHUNK = 3500;
 const MAX_CHUNKS = 10;

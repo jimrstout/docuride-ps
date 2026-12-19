@@ -36,7 +36,7 @@ that writes to live sessions.
 ### Environment variables
 
 ```
-SUPABASE_URL          https://fovccigwlcmmzfubpfny.supabase.co
+SUPABASE_URL          https://yowevfcferhbbmpmedqq.supabase.co
 FNI_WEBHOOK_SECRET    the Supabase Edge Function secret — server-side only
 FNI_FUNCTIONS_BASE    functions/v1
 NEXT_PUBLIC_SITE_URL  https://<planner domain>
@@ -161,7 +161,7 @@ policy besides.
 One command closes that gap:
 
 ```sh
-curl -sS "https://fovccigwlcmmzfubpfny.supabase.co/functions/v1/fni-session-get?session_id=44e41c35-c501-4ee8-84ed-8858b6b9101f" \
+curl -sS "https://yowevfcferhbbmpmedqq.supabase.co/functions/v1/fni-session-get?session_id=44e41c35-c501-4ee8-84ed-8858b6b9101f" \
   -H "x-webhook-secret: $FNI_WEBHOOK_SECRET" | jq
 ```
 
@@ -183,7 +183,7 @@ it at error level as `CATALOG JOIN FAILED`.
 To check the acknowledgment without writing to Zoho:
 
 ```sh
-curl -sS -X POST "https://fovccigwlcmmzfubpfny.supabase.co/functions/v1/fni-acknowledgment" \
+curl -sS -X POST "https://yowevfcferhbbmpmedqq.supabase.co/functions/v1/fni-acknowledgment" \
   -H "x-webhook-secret: $FNI_WEBHOOK_SECRET" -H "Content-Type: application/json" \
   -d '{"session_id":"44e41c35-c501-4ee8-84ed-8858b6b9101f","deliver":false}' \
   | jq '{filename, signature_map_line, presented_count, included_count, totals}'

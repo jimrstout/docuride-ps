@@ -1,7 +1,6 @@
-// Oregon, next to the database (Supabase project in us-west-2): the PS server
-// runs in Vercel's pdx1, and every Edge Function it calls runs in us-west-2.
-// Before this the server ran in iad1 and the functions it called in us-east-1,
-// so each of their database reads crossed the country.
+// Northern Virginia, next to the database (Supabase project in us-east-1 since
+// the 2026-12-19 move from us-west-2): the PS server runs in Vercel's iad1,
+// and every Edge Function it calls runs in us-east-1.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,14 +9,14 @@ import { detailsSource } from "./details-source.mjs";
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
-test("the PS server runs in Oregon", () => {
+test("the PS server runs in Virginia", () => {
   const config = JSON.parse(read("apps/ownership-planner/vercel.json"));
-  assert.deepEqual(config.regions, ["pdx1"]);
+  assert.deepEqual(config.regions, ["iad1"]);
 });
 
-test("every Edge Function call asks for Oregon", () => {
+test("every Edge Function call asks for Virginia", () => {
   const edge = read("apps/ownership-planner/lib/edge.ts");
-  assert.match(edge, /export const FUNCTION_REGION = "us-west-2";/);
+  assert.match(edge, /export const FUNCTION_REGION = "us-east-1";/);
   assert.match(edge, /"x-region": FUNCTION_REGION,/);
   // One fetch to the functions, so the header covers every call.
   assert.equal((edge.match(/await fetch\(/g) ?? []).length, 1);

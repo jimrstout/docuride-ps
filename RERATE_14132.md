@@ -21,7 +21,7 @@ press **Rate** in its row. The new Rating column shows the outcome either way.
 **3. Curl, if you want the raw response.**
 
 ```sh
-curl -sS -X POST "https://fovccigwlcmmzfubpfny.supabase.co/functions/v1/fni-rate-vehicle" \
+curl -sS -X POST "https://yowevfcferhbbmpmedqq.supabase.co/functions/v1/fni-rate-vehicle" \
   -H "x-webhook-secret: $FNI_SECRET" \
   -H 'Content-Type: application/json' \
   -d '{"session_id":"89fb3482-c09b-49ee-b1d8-78d1ac78e16c"}' \
@@ -54,7 +54,7 @@ number I inferred from a model name onto a real customer's rate. Confirm it and
 run:
 
 ```sh
-curl -sS -X POST "https://fovccigwlcmmzfubpfny.supabase.co/functions/v1/fni-rate-vehicle" \
+curl -sS -X POST "https://yowevfcferhbbmpmedqq.supabase.co/functions/v1/fni-rate-vehicle" \
   -H "x-webhook-secret: $FNI_SECRET" \
   -H 'Content-Type: application/json' \
   -d '{

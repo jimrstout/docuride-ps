@@ -61,7 +61,7 @@ live response. To confirm it from your machine:
 
 ```bash
 curl -s -X POST \
-  "https://fovccigwlcmmzfubpfny.supabase.co/functions/v1/fni-session-start?secret=YOUR_FNI_WEBHOOK_SECRET" \
+  "https://yowevfcferhbbmpmedqq.supabase.co/functions/v1/fni-session-start?secret=YOUR_FNI_WEBHOOK_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"zoho_deal_id":"4742556000231058020","initiated_by":"Jim Stout"}' | jq
 ```
