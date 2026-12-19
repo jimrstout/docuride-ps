@@ -4,7 +4,7 @@ Taken 2026-11-02. No secret value appears in this document, and none was
 printed, logged or copied to write it. The sources were:
 
 - the code in `supabase/functions/`;
-- the list of functions deployed to Supabase project `fovccigwlcmmzfubpfny`;
+- the list of functions deployed to Supabase project `yowevfcferhbbmpmedqq`;
 - the `pg_cron` job definitions, checked only for whether each sends its
   secret in the address or in a header;
 - Supabase's function request logs from 2026-10-25 to 2026-11-02, counted by

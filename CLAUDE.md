@@ -8,7 +8,7 @@ Migrating from Zoho CRM (Deluge) to Supabase + Vercel per docs/MIGRATION_PATH.md
 **Supabase is the brain. Vercel is the face.** See ARCHITECTURE.md — it is the
 ruling and it overrides MIGRATION_PATH.md §1–2 wherever they disagree.
 
-- Supabase project `fovccigwlcmmzfubpfny`: Postgres (canonical data), RLS, Auth.
+- Supabase project `yowevfcferhbbmpmedqq`: Postgres (canonical data), RLS, Auth.
 - **Supabase Edge Functions (Deno): ALL integration and business logic** — Zoho
   sync, DX1, R&R assembly, TILA, F&I dispatch, document generation.
 - Vercel: static HTML (marketing + admin) and exactly ONE class of serverless

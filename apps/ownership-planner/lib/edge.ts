@@ -69,13 +69,13 @@ function base(): string {
 }
 
 /**
- * Where every Edge Function PS calls runs: Oregon, next to the database
- * (Supabase project in us-west-2). Without it a function runs in the region
+ * Where every Edge Function PS calls runs: Northern Virginia, next to the database
+ * (Supabase project in us-east-1). Without it a function runs in the region
  * nearest the caller, and each of its many database reads crosses the
  * country. Sent as the x-region header (Supabase regional invocation).
- * The PS server itself runs in Oregon too (vercel.json, pdx1).
+ * The PS server itself runs there too (vercel.json, iad1).
  */
-export const FUNCTION_REGION = "us-west-2";
+export const FUNCTION_REGION = "us-east-1";
 
 function secret(): string {
   const s = process.env.FNI_WEBHOOK_SECRET;

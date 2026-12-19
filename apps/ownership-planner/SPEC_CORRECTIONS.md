@@ -3,7 +3,7 @@
 Step zero of the build spec says its function signatures were inferred from project
 notes rather than read from source, and to correct the document where it is wrong.
 This is that correction, made against the deployed Edge Functions in
-`fovccigwlcmmzfubpfny` and the live `fni` schema on 2026-09-19.
+`yowevfcferhbbmpmedqq` and the live `fni` schema on 2026-09-19.
 
 Everything below is a place the spec and reality disagree. Where the spec is right,
 it is not repeated here.

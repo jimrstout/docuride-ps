@@ -10,7 +10,7 @@ Set your secret once:
 
 ```sh
 export FNI_SECRET='...'          # the FNI_WEBHOOK_SECRET value
-export FNI=https://fovccigwlcmmzfubpfny.supabase.co/functions/v1
+export FNI=https://yowevfcferhbbmpmedqq.supabase.co/functions/v1
 ```
 
 ## 1. Rate

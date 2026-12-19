@@ -24,10 +24,10 @@
 (function (root) {
   "use strict";
 
-  var SUPABASE_URL = "https://fovccigwlcmmzfubpfny.supabase.co";
+  var SUPABASE_URL = "https://yowevfcferhbbmpmedqq.supabase.co";
   // Public by design: it identifies the project and grants nothing alone.
-  var PUBLISHABLE_KEY = "sb_publishable_s4cFTF1i1Wff1m3n7zmg5A_9re6X7yj";
-  var SESSION_KEY = "sb-fovccigwlcmmzfubpfny-auth-token";
+  var PUBLISHABLE_KEY = "sb_publishable_XdStWEITDlHWs47RZ1n3gg_nSIVY05Z";
+  var SESSION_KEY = "sb-yowevfcferhbbmpmedqq-auth-token";
   var MAX_CHUNKS = 10;
   var CACHE_KEY = "docuride-switcher:v1";
   // Open or closed, shared by every DocuRide app (a docuride.com cookie), so
