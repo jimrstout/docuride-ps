@@ -21,6 +21,15 @@
 // The button at the bottom of the rail opens it beside the page to show each
 // app's name and what it is for (it stays open, in every app, until closed), with an arrow on each to open it in a new
 // tab. Every tile is a plain link, so Ctrl or Cmd click works too.
+//
+// Initials (Jim, 2026-12-21): a person's initials live in their one DocuRide
+// sign-in, user_metadata.initials (AX stamps "AX:JRS:" with them), so setting
+// them in any app sets them for all. Signed in without them, every app that
+// loads this file asks for them before anything else ("Confirm your
+// initials"), prefilled from their full name. The rail's initials button
+// changes them. A page that asks for them itself (HQ) says so with
+// <meta name="docuride-initials" content="page">, and this leaves the asking
+// to it.
 (function (root) {
   "use strict";
 
@@ -99,6 +108,89 @@
       var user = s.user && typeof s.user.id === "string" ? s.user.id : null;
       if (!user) return null;
       return { token: s.access_token, user: user, expiresAt: Number(s.expires_at) || 0 };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** The session's raw JSON text from document.cookie text, or null. */
+  function readSessionText(cookieText) {
+    var jar = {};
+    String(cookieText || "").split(";").forEach(function (part) {
+      var eq = part.indexOf("=");
+      if (eq > 0) jar[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+    });
+    var data = "";
+    for (var i = 0; i < MAX_CHUNKS; i++) {
+      var piece = jar[SESSION_KEY + "." + i];
+      if (piece === undefined) break;
+      data += piece;
+    }
+    if (!data) return null;
+    try {
+      return fromBase64Url(data);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** Who is signed in, for the initials: id, initials ("" when none), full name and email. Null when signed out. */
+  function readPerson(cookieText) {
+    var text = readSessionText(cookieText);
+    if (!text) return null;
+    try {
+      var u = JSON.parse(text).user;
+      if (!u || typeof u.id !== "string") return null;
+      var meta = u.user_metadata || {};
+      var name = typeof meta.full_name === "string" ? meta.full_name : typeof meta.name === "string" ? meta.name : "";
+      return {
+        id: u.id,
+        initials: typeof meta.initials === "string" ? meta.initials.trim() : "",
+        name: name.trim(),
+        email: typeof u.email === "string" ? u.email : "",
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Initials: plain A to Z, uppercase, 2 to 4 letters. The same rules as
+  // docuride-hq app/lib/initials.ts.
+  var INITIALS_MAX = 4;
+  function cleanInitials(raw) {
+    if (typeof raw !== "string") return "";
+    return raw.normalize("NFD").replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, INITIALS_MAX);
+  }
+  function validInitials(v) {
+    return typeof v === "string" && /^[A-Z]{2,4}$/.test(v);
+  }
+  /** The first letter of each word of the full name; with no name, of the parts of the email before the @. */
+  function suggestInitials(name, email) {
+    function from(t) {
+      return t
+        .split(/\s+/)
+        .map(function (w) {
+          return cleanInitials(w).charAt(0);
+        })
+        .join("")
+        .slice(0, INITIALS_MAX);
+    }
+    var byName = from(String(name || "").trim());
+    if (byName) return byName;
+    return from(String(email || "").split("@")[0].replace(/[._+-]+/g, " ").replace(/\d+/g, " "));
+  }
+
+  /**
+   * The session JSON text with its person swapped for a fresher copy from
+   * Auth (after their initials change), tokens untouched; null if it isn't
+   * the same person.
+   */
+  function sessionWithUser(sessionText, user) {
+    try {
+      var s = JSON.parse(sessionText);
+      if (!s || !s.user || !user || s.user.id !== user.id) return null;
+      s.user = user;
+      return JSON.stringify(s);
     } catch (e) {
       return null;
     }
@@ -209,6 +301,15 @@
     ".toggle span{display:none}.wide .toggle span{display:inline}" +
     ":is(.wide,.sheet) .hint{display:block;padding:10px 8px 2px;font-size:11.5px;line-height:1.45;color:#959ebf}" +
     ".hint kbd{font:inherit;font-weight:700;color:#c7cde3}" +
+    ".me{flex:none;display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:0;border:0;border-radius:12px;background:transparent;color:#f5f7ff;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}" +
+    ".me .ini{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:12.5px;font-weight:800;letter-spacing:.04em;color:#e6e9f5;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}" +
+    ".me:hover .ini,.me:focus-visible .ini{background:rgba(255,255,255,.16);color:#fff}" +
+    ".me:focus-visible{outline:none}.me:focus-visible .ini{box-shadow:0 0 0 2px #1f2540,0 0 0 4px #fff}" +
+    ".me .mt{display:none;line-height:1.3}" +
+    ":is(.wide,.sheet) .me .mt{display:block}" +
+    ".me .mt b{display:block;font-size:13px;font-weight:700}.me .mt small{display:block;font-size:12px;font-weight:500;color:#a5adcb}" +
+    ":is(.wide,.sheet) .me:hover,:is(.wide,.sheet) .me:focus-visible{background:rgba(255,255,255,.06)}" +
+    ".sheet .me{margin-top:4px;padding:4px}.sheet .me .ini{width:36px;height:36px;border-radius:10px}" +
     ".fab,.sheet{display:none}" +
     "@media (max-width:720px){" +
     ".rail{display:none}" +
@@ -227,6 +328,29 @@
     "}" +
     "@media (prefers-reduced-motion:reduce){.rail,.ico,.tip,.toggle svg{transition:none}}" +
     "@media print{.rail,.fab,.sheet{display:none!important}}";
+
+  // The initials dialog, in its own shadow root over the whole page.
+  var ASK_STYLE =
+    ":host{all:initial}" +
+    "*{box-sizing:border-box}" +
+    ".veil{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(6,9,20,.72);" +
+    "-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-family:'Plus Jakarta Sans Variable','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}" +
+    ".card{width:100%;max-width:400px;padding:28px;border-radius:22px;color:#f5f7ff;background:linear-gradient(180deg,#242b48,#1b2138);" +
+    "border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px -20px rgba(0,0,0,.7);text-align:center}" +
+    "h2{margin:0 0 8px;font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.02em}" +
+    "h2 span{background:linear-gradient(90deg,#a5b4ff,#d8b4fe,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}" +
+    "p{margin:0 0 20px;font-size:14.5px;line-height:1.5;color:#a9b2c8}" +
+    "label{display:block;text-align:left;font-size:13px;font-weight:600;color:#c4cbe0}" +
+    "input{display:block;width:100%;height:64px;margin-top:6px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(5,8,18,.55);color:#fff;" +
+    "font:inherit;font-size:32px;font-weight:800;letter-spacing:.3em;text-align:center;text-transform:uppercase;outline:none}" +
+    "input:focus{border-color:#8b93ff;box-shadow:0 0 0 4px rgba(124,134,255,.25)}" +
+    ".small{margin:8px 0 0;font-size:13px;color:#8f98b2}" +
+    ".bad{margin:0 0 14px;padding:10px 12px;border-radius:10px;font-size:13.5px;text-align:left;color:#ffd3d3;background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.35)}" +
+    ".go{display:block;width:100%;height:48px;margin-top:18px;border:0;border-radius:12px;color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer;" +
+    "background:linear-gradient(90deg,#6366f1,#a855f7,#3b82f6)}" +
+    ".go:disabled{opacity:.6;cursor:default}" +
+    ".alt{display:inline-block;margin-top:12px;padding:4px;border:0;background:none;color:#b4bcff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}" +
+    ".go:focus-visible,.alt:focus-visible{outline:2px solid #fff;outline-offset:2px}";
 
   // Room for the rail, set on the page itself (outside the shadow root). A page
   // with its own fixed left-hand panel moves it over by
@@ -278,7 +402,8 @@
     return el;
   }
 
-  function mountInto(win, apps) {
+  // me: { initials, edit } for the initials button, or null for none.
+  function mountInto(win, apps, me) {
     var doc = win.document;
     var here = currentKey(apps, win.location.hostname);
     var host = doc.createElement("docuride-switcher");
@@ -357,6 +482,25 @@
     });
     rail.appendChild(list);
     rail.appendChild(hint());
+    function meButton() {
+      var b = doc.createElement("button");
+      b.className = "me";
+      b.type = "button";
+      b.title = "Your initials: change them";
+      b.setAttribute("aria-label", "Your initials, " + me.initials + ". Change them");
+      b.appendChild(text(doc, "span", "ini", me.initials));
+      var mt = doc.createElement("span");
+      mt.className = "mt";
+      mt.appendChild(text(doc, "b", "", "Your initials"));
+      mt.appendChild(text(doc, "small", "", "Used in every DocuRide app. Change"));
+      b.appendChild(mt);
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        me.edit();
+      });
+      return b;
+    }
+    if (me && me.initials) rail.appendChild(meButton());
     var toggle = doc.createElement("button");
     toggle.className = "toggle";
     toggle.type = "button";
@@ -400,6 +544,7 @@
     apps.forEach(function (a) {
       sheet.appendChild(item(a, false));
     });
+    if (me && me.initials) sheet.appendChild(meButton());
     function setOpen(open) {
       sheet.classList.toggle("open", open);
       fab.setAttribute("aria-expanded", open ? "true" : "false");
@@ -453,21 +598,229 @@
     }
   }
 
+  // ── initials ─────────────────────────────────────────────────────────
+
+  function toBase64Url(textValue) {
+    var bytes = new TextEncoder().encode(textValue);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  /** The shared session cookie's attributes, as shared-session.ts writes them. */
+  function sessionAttrs(win, maxAge) {
+    var host = win.location.hostname.toLowerCase();
+    var shared = host === "docuride.com" || /\.docuride\.com$/.test(host);
+    return "; Path=/; Max-Age=" + maxAge + "; SameSite=Lax" + (shared ? "; Domain=docuride.com" : "") + (win.location.protocol === "https:" ? "; Secure" : "");
+  }
+
+  /** Writes the session back in the same numbered cookies, so every app sees the new initials at once. */
+  function writeSessionText(win, textValue) {
+    var data = toBase64Url(textValue);
+    var parts = Math.ceil(data.length / 3500);
+    if (parts > MAX_CHUNKS) return;
+    for (var i = 0; i < MAX_CHUNKS; i++) {
+      var name = SESSION_KEY + "." + i;
+      if (i < parts) win.document.cookie = name + "=" + data.slice(i * 3500, (i + 1) * 3500) + sessionAttrs(win, 60 * 60 * 24 * 400);
+      else if (win.document.cookie.indexOf(name + "=") !== -1) win.document.cookie = name + "=" + sessionAttrs(win, 0);
+    }
+  }
+
+  /** After Auth answers with the person's fresh record: keep it in the shared session (tokens untouched). */
+  function freshenSession(win, user) {
+    var now = readSessionText(win.document.cookie);
+    var next = now && sessionWithUser(now, user);
+    if (next) writeSessionText(win, next);
+  }
+
+  function authFetch(win, method, token, body) {
+    return win
+      .fetch(SUPABASE_URL + "/auth/v1/user", {
+        method: method,
+        headers: { apikey: PUBLISHABLE_KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      });
+  }
+
+  /**
+   * "Confirm your initials": required (no way past but signing out) when the
+   * person has none, or a change they can cancel from the rail.
+   * Returns a function that closes it.
+   */
+  function askInitials(win, person, required, onSaved) {
+    var doc = win.document;
+    var host = doc.createElement("docuride-initials");
+    var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    var style = doc.createElement("style");
+    style.textContent = ASK_STYLE;
+    shadow.appendChild(style);
+    var veil = doc.createElement("div");
+    veil.className = "veil";
+    var form = doc.createElement("form");
+    form.className = "card";
+    form.setAttribute("role", "dialog");
+    form.setAttribute("aria-modal", "true");
+    form.setAttribute("aria-labelledby", "t");
+    var h = doc.createElement("h2");
+    h.id = "t";
+    h.appendChild(doc.createTextNode(required ? "Confirm your " : "Change your "));
+    h.appendChild(text(doc, "span", "", "initials"));
+    form.appendChild(h);
+    form.appendChild(text(doc, "p", "", "DocuRide apps mark your work with them. Most people use three: first, middle and last."));
+    var bad = text(doc, "div", "bad", "");
+    bad.hidden = true;
+    form.appendChild(bad);
+    var label = text(doc, "label", "", "Your initials");
+    var input = doc.createElement("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.maxLength = INITIALS_MAX;
+    input.setAttribute("autocapitalize", "characters");
+    input.value = person.initials ? cleanInitials(person.initials) : suggestInitials(person.name, person.email);
+    input.addEventListener("input", function () {
+      var v = cleanInitials(input.value);
+      if (input.value !== v) input.value = v;
+      bad.hidden = true;
+    });
+    label.appendChild(input);
+    form.appendChild(label);
+    form.appendChild(text(doc, "p", "small", "2 to 4 letters. They're the same in every DocuRide app."));
+    var go = text(doc, "button", "go", required ? "Continue" : "Save initials");
+    go.type = "submit";
+    form.appendChild(go);
+    var alt = text(doc, "button", "alt", required ? "Not you? Sign out" : "Cancel");
+    alt.type = "button";
+    form.appendChild(alt);
+    veil.appendChild(form);
+    shadow.appendChild(veil);
+
+    function close() {
+      doc.removeEventListener("keydown", onKey, true);
+      if (host.parentNode) host.parentNode.removeChild(host);
+    }
+    function onKey(e) {
+      if (e.key === "Escape" && !required) close();
+    }
+    function fail(msg) {
+      bad.textContent = msg;
+      bad.hidden = false;
+      go.disabled = false;
+      go.textContent = required ? "Continue" : "Save initials";
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = cleanInitials(input.value);
+      if (!validInitials(v)) return fail(v.length < 2 ? "Use at least 2 letters." : "Use 2 to 4 letters, A to Z.");
+      var s = readSession(doc.cookie);
+      if (!s || s.user !== person.id) return close();
+      go.disabled = true;
+      go.textContent = "Saving\u2026";
+      authFetch(win, "PUT", s.token, { data: { initials: v } })
+        .then(function (user) {
+          if (!user || !user.user_metadata || user.user_metadata.initials !== v) return fail("Your initials weren't saved. Try again.");
+          freshenSession(win, user);
+          close();
+          onSaved();
+          // Pages that show initials (HQ's profile) re-read the session on this.
+          try {
+            win.dispatchEvent(new Event("docuride-initials"));
+          } catch (e) {
+            /* fine */
+          }
+        })
+        .catch(function () {
+          fail("Your initials weren't saved. Check your connection and try again.");
+        });
+    });
+    alt.addEventListener("click", function () {
+      if (!required) return close();
+      // Signing out of one DocuRide app signs out of all: clear the shared session.
+      for (var i = 0; i < MAX_CHUNKS; i++) doc.cookie = SESSION_KEY + "." + i + "=" + sessionAttrs(win, 0);
+      close();
+      win.location.reload();
+    });
+    doc.addEventListener("keydown", onKey, true);
+    doc.body.appendChild(host);
+    try {
+      input.focus();
+      input.select();
+    } catch (e) {
+      /* fine */
+    }
+    return close;
+  }
+
   function start(win) {
     var doc = win.document;
     var shownFor = null; // the person the rail is showing for, and their apps
     var unmount = null;
     var asking = null;
+    var initialsFor = null; // the person whose initials this page has checked with Auth
+    var dialog = null; // { close, required, user } while the initials dialog is open
+
+    function editInitials() {
+      var p = readPerson(doc.cookie);
+      if (!p || dialog) return;
+      var close = askInitials(win, p, false, function () {
+        dialog = null;
+        check();
+      });
+      dialog = { close: close, required: false, user: p.id };
+    }
+
+    /** Signed in with no initials: confirm them first, in every app (unless the page asks itself). */
+    function checkInitials(s) {
+      var p = readPerson(doc.cookie);
+      if (dialog && (!p || p.id !== dialog.user || (dialog.required && p.initials))) {
+        dialog.close();
+        dialog = null;
+      }
+      if (!s || !p || p.initials || dialog) return;
+      if (doc.querySelector('meta[name="docuride-initials"][content="page"]')) return;
+      if (initialsFor === p.id || tokenExpired(s, Date.now())) return;
+      initialsFor = p.id;
+      // The cookie can be behind (an admin set them in HQ): ask Auth first.
+      authFetch(win, "GET", s.token)
+        .then(function (user) {
+          if (!user) {
+            initialsFor = null; // try again on the next look
+            return;
+          }
+          var now = readPerson(doc.cookie);
+          if (!now || now.id !== p.id) return;
+          var kept = user.user_metadata && typeof user.user_metadata.initials === "string" ? user.user_metadata.initials.trim() : "";
+          if (kept) {
+            freshenSession(win, user);
+            check();
+            return;
+          }
+          if (dialog) return;
+          var close = askInitials(win, now, true, function () {
+            dialog = null;
+            check();
+          });
+          dialog = { close: close, required: true, user: p.id };
+        })
+        .catch(function () {
+          initialsFor = null;
+        });
+    }
 
     function show(user, apps) {
-      var sig = user + "|" + JSON.stringify(apps);
+      var p = readPerson(doc.cookie);
+      var initials = p && p.id === user ? p.initials : "";
+      var sig = user + "|" + initials + "|" + JSON.stringify(apps);
       if (shownFor === sig) return;
       hide();
       if (!shouldShow(apps)) {
         shownFor = sig;
         return;
       }
-      unmount = mountInto(win, apps);
+      unmount = mountInto(win, apps, { initials: initials, edit: editInitials });
       shownFor = sig;
     }
 
@@ -479,6 +832,7 @@
 
     function check() {
       var s = readSession(doc.cookie);
+      checkInitials(s);
       if (!s) {
         hide();
         try {
@@ -545,6 +899,11 @@
     shouldShow: shouldShow,
     shortName: shortName,
     lookOf: lookOf,
+    readPerson: readPerson,
+    cleanInitials: cleanInitials,
+    validInitials: validInitials,
+    suggestInitials: suggestInitials,
+    sessionWithUser: sessionWithUser,
   };
   root.DocuRideSwitcher = api;
 
