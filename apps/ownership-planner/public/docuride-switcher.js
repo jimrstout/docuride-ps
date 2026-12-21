@@ -37,6 +37,10 @@
   var CHECK_MS = 3 * 1000; // only reads the cookie; it asks the server only when the person changes or the list is old
   var WIDTH = 60;
   var WIDE = 288; // the opened rail, laid over the page
+  // Phones: a slim tab on the left edge instead of the rail. It fits in a
+  // page's own side margin (16px), so it never sits on text or a control,
+  // scrolled or not, and a thumb finds it by running off the edge.
+  var TAB = 16;
 
   // The HQ launcher's colors and icons (docuride-hq app/hq-app.tsx LOOKS): each
   // app's own header mark, in its own colors. Keep the two lists the same.
@@ -49,6 +53,8 @@
     "R&R Reporting": { tag: "Reports sent on to your DMS.", c1: "#e11d48", c2: "#f97316", icon: ["M3 21h18", "M6 17v-5", "M11 17V7", "M16 17v-8", "M21 17V4"] },
     MX: { tag: "Facilities, rental fleet and vehicle upkeep.", c1: "#0e9f8e", c2: "#0ea5e9", icon: ["M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"] },
     RT: { tag: "Reservations, renters and the rental fleet.", c1: "#eab308", c2: "#65a30d", icon: ["M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M8 2v4", "M16 2v4", "M3 10h18", "M12 12v8.5", "M14.25 13.25h-3a1.5 1.5 0 0 0 0 3h1.5a1.5 1.5 0 0 1 0 3h-3"] },
+    VX: { tag: "Variable ops: on-hand units, flooring and sales lists.", c1: "#0891b2", c2: "#7c3aed", icon: ["M6 3h12", "M6 21h12", "M7 3c0 5 10 5 10 9s-10 4-10 9", "M17 3c0 5-10 5-10 9s10 4 10 9"] },
+    AX: { tag: "Accounting, bookkeeping, titlework and back-office admin.", c1: "#348260", c2: "#1A4331", icon: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20", "M8 7h8", "M8 11h5"] },
   };
 
   // ── pure parts (tested in test/docuride-switcher.test.mjs) ─────────────
@@ -163,18 +169,18 @@
     ":host{all:initial}" +
     "*{box-sizing:border-box}" +
     ".rail{position:fixed;z-index:2147483000;left:0;top:0;bottom:0;width:" + WIDTH + "px;display:flex;flex-direction:column;padding:14px 10px 10px;overflow:hidden;" +
-    "background:linear-gradient(180deg,rgba(13,17,32,.97),rgba(7,10,20,.97));border-right:1px solid rgba(255,255,255,.08);" +
+    "background:linear-gradient(180deg,rgba(36,43,68,.98),rgba(27,33,54,.98));border-right:1px solid rgba(255,255,255,.1);" +
     "box-shadow:1px 0 24px rgba(0,0,0,.25);transition:width .18s ease,box-shadow .18s;font-family:'Plus Jakarta Sans Variable','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}" +
-    ".rail.wide{width:" + WIDE + "px;background:#0a0d1a}" +
+    ".rail.wide{width:" + WIDE + "px;background:#1f2540}" +
     ".list{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}" +
     ".item{position:relative;display:flex;align-items:center;gap:4px;border-radius:13px}" +
     ".app{position:relative;display:flex;align-items:center;gap:12px;flex:1;min-width:0;border-radius:12px;outline:none;color:#f5f7ff;text-decoration:none;-webkit-tap-highlight-color:transparent}" +
     ".ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));" +
-    "opacity:.72;filter:saturate(.85);transition:opacity .15s,transform .15s,filter .15s,box-shadow .15s}" +
+    "box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);opacity:.9;transition:opacity .15s,transform .15s,filter .15s,box-shadow .15s}" +
     ".ico svg{width:20px;height:20px}" +
-    ".app:hover .ico,.app:focus-visible .ico{opacity:1;filter:none;transform:translateY(-1px);box-shadow:0 6px 18px -6px var(--c1)}" +
-    ".app:focus-visible .ico{box-shadow:0 0 0 2px #070a14,0 0 0 4px #fff}" +
-    ".app[aria-current=page] .ico{opacity:1;filter:none;box-shadow:0 0 0 2px #070a14,0 0 0 4px var(--c1),0 8px 22px -8px var(--c1)}" +
+    ".app:hover .ico,.app:focus-visible .ico{opacity:1;filter:none;transform:translateY(-1px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 6px 18px -6px var(--c1)}" +
+    ".app:focus-visible .ico{box-shadow:0 0 0 2px #1f2540,0 0 0 4px #fff}" +
+    ".app[aria-current=page] .ico{opacity:1;filter:none;box-shadow:0 0 0 2px #1f2540,0 0 0 4px rgba(255,255,255,.85),0 8px 22px -8px var(--c1)}" +
     ".rail .app[aria-current=page]::before{content:'';position:absolute;left:-10px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--c1),var(--c2))}" +
     ".tip{position:fixed;left:" + (WIDTH - 6) + "px;transform:translate(-4px,-50%);white-space:nowrap;pointer-events:none;opacity:0;" +
     "padding:6px 10px;border-radius:8px;font-size:13px;font-weight:600;letter-spacing:.01em;color:#f5f7ff;background:#151a2e;border:1px solid rgba(255,255,255,.1);" +
@@ -201,20 +207,20 @@
     ".toggle svg{flex:none;width:20px;height:20px;transition:transform .18s}" +
     ".wide .toggle svg{transform:rotate(180deg)}" +
     ".toggle span{display:none}.wide .toggle span{display:inline}" +
-    ":is(.wide,.sheet) .hint{display:block;padding:10px 8px 2px;font-size:11.5px;line-height:1.45;color:#7b84a6}" +
+    ":is(.wide,.sheet) .hint{display:block;padding:10px 8px 2px;font-size:11.5px;line-height:1.45;color:#959ebf}" +
     ".hint kbd{font:inherit;font-weight:700;color:#c7cde3}" +
     ".fab,.sheet{display:none}" +
     "@media (max-width:720px){" +
     ".rail{display:none}" +
-    ".fab{display:grid;place-items:center;position:fixed;z-index:2147483000;left:14px;bottom:14px;width:46px;height:46px;border-radius:15px;border:1px solid rgba(255,255,255,.14);" +
-    "color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 10px 28px -8px rgba(0,0,0,.55),0 6px 18px -8px var(--c1);cursor:pointer;-webkit-tap-highlight-color:transparent}" +
-    ".fab svg{width:22px;height:22px}" +
+    ".fab{display:grid;place-items:center;position:fixed;z-index:2147483000;left:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:" + TAB + "px;height:64px;padding:0;border-radius:0 10px 10px 0;" +
+    "border:1px solid rgba(255,255,255,.18);border-left:0;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 8px 22px -8px rgba(0,0,0,.55),0 4px 14px -8px var(--c1);cursor:pointer;-webkit-tap-highlight-color:transparent}" +
+    ".fab svg{width:12px;height:12px}" +
     ".fab:focus-visible{outline:2px solid #fff;outline-offset:2px}" +
-    ".sheet{position:fixed;z-index:2147483001;left:14px;bottom:70px;width:300px;max-width:calc(100vw - 28px);max-height:calc(100vh - 100px);overflow-y:auto;padding:8px;border-radius:16px;" +
-    "background:#0d1120;border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 48px rgba(0,0,0,.5);font-family:'Plus Jakarta Sans Variable','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}" +
+    ".sheet{position:fixed;z-index:2147483001;left:" + (TAB + 10) + "px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:300px;max-width:calc(100vw - " + (TAB + 24) + "px);max-height:calc(100vh - 100px);overflow-y:auto;padding:8px;border-radius:16px;" +
+    "background:#1f2540;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 48px rgba(0,0,0,.5);font-family:'Plus Jakarta Sans Variable','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif}" +
     ".sheet.open{display:flex;flex-direction:column;gap:2px}" +
     ".sheet .head{padding:6px 8px 8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a93b4}" +
-    ".sheet .ico{width:36px;height:36px;border-radius:10px;opacity:1;filter:none}" +
+    ".sheet .ico{width:36px;height:36px;border-radius:10px;opacity:1}" +
     ".sheet .ico svg{width:18px;height:18px}" +
     ".sheet .nt{width:40px;height:40px}" +
     ".sheet .hint{display:none}" +
@@ -377,7 +383,7 @@
     rail.appendChild(toggle);
     shadow.appendChild(rail);
 
-    // Phones: a button in the corner that opens the list.
+    // Phones: a tab on the left edge that opens the list beside it.
     var hereLook = lookOf(here || "");
     var fab = doc.createElement("button");
     fab.className = "fab";

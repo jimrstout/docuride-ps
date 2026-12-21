@@ -99,9 +99,11 @@ test("names and colors match the HQ launcher", () => {
   assert.equal(sw.lookOf("PS").c1, "#10b981");
   assert.equal(sw.lookOf("MX").c1, "#0e9f8e");
   assert.equal(sw.lookOf("RT").c1, "#eab308");
+  assert.equal(sw.lookOf("VX").c1, "#0891b2");
+  assert.equal(sw.lookOf("AX").c1, "#348260");
   assert.equal(sw.lookOf("NEW").c1, "#4f5bf5");
   // Every app has its own icon.
-  const icons = ["HQ", "DC", "FX", "PS", "R&R Reporting", "MX", "RT"].map((k) => sw.lookOf(k).icon.join("|"));
+  const icons = ["HQ", "DC", "FX", "PS", "R&R Reporting", "MX", "RT", "VX", "AX"].map((k) => sw.lookOf(k).icon.join("|"));
   assert.equal(new Set(icons).size, icons.length);
 });
 
@@ -113,7 +115,7 @@ test("is the same file in every DocuRide app", () => {
 
 test("each app has a line on what it is for; unknown apps have none", () => {
   const sw = load();
-  for (const key of ["HQ", "DC", "FX", "PS", "R&R Reporting", "MX", "RT"]) assert.ok(sw.tagOf(key).length > 5, key);
+  for (const key of ["HQ", "DC", "FX", "PS", "R&R Reporting", "MX", "RT", "VX", "AX"]) assert.ok(sw.tagOf(key).length > 5, key);
   assert.equal(sw.tagOf("ZZ"), "");
 });
 
