@@ -128,3 +128,43 @@ test("remembers the open rail across every DocuRide app", () => {
   assert.equal(sw.openCookie(false, "rt.docuride.com", true), "docuride-switcher-open=; Max-Age=0; Domain=.docuride.com; Path=/; SameSite=Lax; Secure");
   assert.equal(sw.openCookie(true, "localhost", false), "docuride-switcher-open=1; Max-Age=31536000; Path=/; SameSite=Lax");
 });
+
+// Initials (Jim, 2026-12-21): kept in the one sign-in, user_metadata.initials,
+// asked for in every app when missing, the same everywhere.
+const person = { ...session, user: { id: "u1", email: "jim.stout@example.test", user_metadata: { full_name: "Jim R Stout", initials: "JRS" } } };
+
+test("reads the signed-in person's initials, name and email from the shared sign-in", () => {
+  const sw = load();
+  assert.deepEqual({ ...sw.readPerson(cookieFor(person)) }, { id: "u1", initials: "JRS", name: "Jim R Stout", email: "jim.stout@example.test" });
+  assert.equal(sw.readPerson(cookieFor(session)).initials, "");
+  assert.equal(sw.readPerson("other=1"), null);
+});
+
+test("suggests initials from the full name, else the email, letters only", () => {
+  const sw = load();
+  assert.equal(sw.suggestInitials("Jim R. Stout"), "JRS");
+  assert.equal(sw.suggestInitials("Émile Zola"), "EZ");
+  assert.equal(sw.suggestInitials("Ana Beth Cara Dee Eve"), "ABCD");
+  assert.equal(sw.suggestInitials("", "jim.stout@example.test"), "JS");
+  assert.equal(sw.suggestInitials("", "123@example.test"), "");
+});
+
+test("accepts 2 to 4 letters A to Z, cleaned as typed", () => {
+  const sw = load();
+  assert.equal(sw.cleanInitials("j.r s"), "JRS");
+  assert.equal(sw.cleanInitials("abcdef"), "ABCD");
+  assert.equal(sw.validInitials("JS"), true);
+  assert.equal(sw.validInitials("JRSX"), true);
+  assert.equal(sw.validInitials("J"), false);
+  assert.equal(sw.validInitials("jrs"), false);
+});
+
+test("a fresher record from Auth replaces the person but never the tokens", () => {
+  const sw = load();
+  const text = JSON.stringify(session);
+  const next = JSON.parse(sw.sessionWithUser(text, { id: "u1", user_metadata: { initials: "JRS" } }));
+  assert.equal(next.access_token, "tok");
+  assert.equal(next.refresh_token, "ref");
+  assert.equal(next.user.user_metadata.initials, "JRS");
+  assert.equal(sw.sessionWithUser(text, { id: "someone-else" }), null);
+});
