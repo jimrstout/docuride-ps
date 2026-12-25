@@ -12,6 +12,7 @@
 import Control from "@/components/Control";
 import { usePathname } from "next/navigation";
 import { sectionFor, type AdminSection } from "@/lib/admin-sections";
+import { useReportPage } from "@/lib/report-place";
 import { Icon } from "@/components/admin/Icon";
 
 /** The section the page on screen belongs to, or null. */
@@ -21,6 +22,7 @@ export function useHere(): AdminSection | null {
 
 export default function AdminNav({ sections }: { sections: readonly AdminSection[] }) {
   const here = useHere();
+  useReportPage(here?.label ?? "Sessions");
   return (
     <nav className="ad-nav" aria-label="Admin sections">
       {sections.map((s) => (

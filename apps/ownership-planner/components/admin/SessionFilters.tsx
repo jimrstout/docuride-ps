@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FILTERED_EVENT } from "./SessionPager";
+import { useReportStore } from "@/lib/report-place";
 
 /** Where the store choice is drawn: the top bar, left of the person's email (app/admin/layout.tsx). */
 export const TOP_TOOLS_ID = "ad-top-tools";
@@ -49,6 +50,8 @@ export function SessionFilters({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const at = stores.length === 1 ? stores[0] : stores.find((s) => s.value === store);
+  useReportStore(at?.label, at?.value);
   const chooseStore = (v: string) => {
     setStore(v);
     try {
