@@ -1,8 +1,8 @@
 // test/docuride-switcher.test.mjs
 //
 // The app switcher (public/docuride-switcher.js): it reads the shared DocuRide
-// sign-in, shows only for two or more assigned apps, lists only those, and
-// marks the app the page belongs to. The same file is in every DocuRide app
+// sign-in, shows for everyone signed in, lists only their apps, marks the app
+// the page belongs to, and holds Report a Problem. The same file is in every DocuRide app
 // repo, next to the same docuride-switcher.js.
 
 import { test } from "node:test";
@@ -53,11 +53,26 @@ test("an expired token waits for the app to refresh it", () => {
   assert.equal(sw.tokenExpired(s, (2000000000 - 10) * 1000), true);
 });
 
-test("shows only for two or more apps", () => {
+test("Report a Problem knows the platform, even when it isn't one of the person's apps", () => {
   const sw = load();
-  assert.equal(sw.shouldShow([]), false);
-  assert.equal(sw.shouldShow([{ key: "DC" }]), false);
-  assert.equal(sw.shouldShow([{ key: "DC" }, { key: "FX" }]), true);
+  const apps = [{ key: "AX", label: "Accounting", url: "https://ax.docuride.com/" }];
+  assert.deepEqual({ ...sw.platformOf(apps, "ax.docuride.com") }, { key: "AX", name: "Accounting" });
+  assert.deepEqual({ ...sw.platformOf(apps, "hq.docuride.com") }, { key: "HQ", name: "Headquarters" });
+  assert.deepEqual({ ...sw.platformOf([], "rr.docuride.com") }, { key: "R&R Reporting", name: "R&R Reporting" });
+  assert.deepEqual({ ...sw.platformOf([], "localhost") }, { key: null, name: "DocuRide" });
+});
+
+test("Report a Problem reads what the page says about itself, or falls back to its title", () => {
+  const sw = load();
+  assert.deepEqual({ ...sw.readPlace({ page: " A/P\n Statements ", store: "Parkersburg", storeId: "s1" }, "Title") }, { page: "A/P Statements", store: "Parkersburg", storeId: "s1" });
+  assert.deepEqual({ ...sw.readPlace(undefined, "DocuRide FX") }, { page: "DocuRide FX", store: "", storeId: "" });
+  assert.deepEqual({ ...sw.readPlace({ page: 7, store: null }, "T") }, { page: "T", store: "", storeId: "" });
+});
+
+test("only Accounting points a wrong bill to Report a Discrepancy", () => {
+  const sw = load();
+  assert.equal(sw.reportHint("AX"), "This is for problems with DocuRide itself. If a bill or amount is wrong, use Report a Discrepancy on that line.");
+  assert.equal(sw.reportHint("FX"), "This is for problems with DocuRide itself.");
 });
 
 test("keeps only DocuRide https addresses, once each, in the server's order", () => {

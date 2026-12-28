@@ -2,8 +2,9 @@
 //
 // The DocuRide app switcher: a slim rail down the left edge with one tile per
 // DocuRide app the signed-in person is assigned to, so they can hop between
-// HQ, DC, FX, PS, R&R and whatever comes next in one click. It shows only when
-// they are assigned to two or more apps, and lists only those apps.
+// HQ, DC, FX, PS, R&R and whatever comes next in one click. It lists only the
+// apps they are assigned to, and shows for everyone signed in, even with one
+// app, because Report a Problem lives on it (Jim, 2026-12-25).
 //
 // The same file is in every DocuRide app repo (the reference copy is
 // docuride-hq public/docuride-switcher.js; keep them identical, with
@@ -12,7 +13,7 @@
 // Nothing else to wire up: it reads the one DocuRide sign-in (the shared
 // docuride.com session cookie, see shared-session.ts / docuride-session.js),
 // asks HQ's public.my_apps() which apps that person has, and keeps up with
-// sign-ins and sign-outs in any app. Signed out, or one app: nothing shows.
+// sign-ins and sign-outs in any app. Signed out: nothing shows.
 //
 // Which app is "here" comes from the page's address. The look (colors and
 // icons) matches the HQ launcher. The list is cached for a few minutes per
@@ -30,6 +31,14 @@
 // changes them. A page that asks for them itself (HQ) says so with
 // <meta name="docuride-initials" content="page">, and this leaves the asking
 // to it.
+//
+// Report a Problem (Jim, 2026-12-25): the button above the initials opens a
+// short form about DocuRide itself, sent to HQ's hq-problems, which saves it to
+// HQ's Problems tab and emails DocuRide. This file knows the person and the
+// app. The page says where they are by setting
+//   window.DocuRidePlace = { page: "A/P Statements", store: "Parkersburg", storeId: "<id>" }
+// (React apps: app/lib/report-place.ts). All of it is optional: with no store
+// the form asks for one, and with no page name the page's title is used.
 (function (root) {
   "use strict";
 
@@ -51,7 +60,7 @@
   // scrolled or not, and a thumb finds it by running off the edge.
   var TAB = 16;
 
-  // The HQ launcher's colors and icons (docuride-hq app/hq-app.tsx LOOKS): each
+  // The HQ launcher's colors and icons (docuride-hq app/ui/look.tsx LOOKS): each
   // app's own header mark, in its own colors. Keep the two lists the same.
   var DEFAULT_LOOK = { c1: "#4f5bf5", c2: "#8b5cf6", icon: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z"] };
   var LOOKS = {
@@ -64,6 +73,21 @@
     RT: { tag: "Reservations, renters and the rental fleet.", c1: "#eab308", c2: "#65a30d", icon: ["M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M8 2v4", "M16 2v4", "M3 10h18", "M12 12v8.5", "M14.25 13.25h-3a1.5 1.5 0 0 0 0 3h1.5a1.5 1.5 0 0 1 0 3h-3"] },
     VX: { tag: "Variable ops: on-hand units, flooring and sales lists.", c1: "#0891b2", c2: "#7c3aed", icon: ["M6 3h12", "M6 21h12", "M7 3c0 5 10 5 10 9s-10 4-10 9", "M17 3c0 5-10 5-10 9s10 4 10 9"] },
     AX: { tag: "Accounting, bookkeeping, titlework and back-office admin.", c1: "#348260", c2: "#1A4331", icon: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20", "M8 7h8", "M8 11h5"] },
+  };
+
+  // Each app's address and name, for Report a Problem when the person's own list
+  // doesn't include the app they are in (HQ, for most people). The server has
+  // the last word (public.modules).
+  var HOMES = {
+    "hq.docuride.com": ["HQ", "Headquarters"],
+    "dc.docuride.com": ["DC", "Document Center"],
+    "fx.docuride.com": ["FX", "Fixed Ops"],
+    "ps.docuride.com": ["PS", "Protection & Support"],
+    "rr.docuride.com": ["R&R Reporting", "R&R Reporting"],
+    "mx.docuride.com": ["MX", "Maintenance"],
+    "rt.docuride.com": ["RT", "Rental"],
+    "vx.docuride.com": ["VX", "Variable Ops"],
+    "ax.docuride.com": ["AX", "Accounting"],
   };
 
   // ── pure parts (tested in test/docuride-switcher.test.mjs) ─────────────
@@ -250,9 +274,26 @@
     return OPEN_COOKIE + "=" + (open ? "1; Max-Age=31536000" : "; Max-Age=0") + domain + "; Path=/; SameSite=Lax" + (secure ? "; Secure" : "");
   }
 
-  /** The rail shows only for two or more apps. */
-  function shouldShow(apps) {
-    return apps.length >= 2;
+  /** The platform a report is about: { key, name }, from the person's apps, else from the page's address. */
+  function platformOf(apps, hostname) {
+    var key = currentKey(apps, hostname);
+    for (var i = 0; key && i < apps.length; i++) if (apps[i].key === key) return { key: key, name: shortName(apps[i].label) };
+    var home = HOMES[String(hostname).toLowerCase()];
+    return home ? { key: home[0], name: home[1] } : { key: null, name: "DocuRide" };
+  }
+
+  /** What the page says about itself (window.DocuRidePlace), cleaned: { page, store, storeId }, each "" when not given. */
+  function readPlace(place, title) {
+    function t(v, max) {
+      return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+    }
+    var p = place && typeof place === "object" ? place : {};
+    return { page: t(p.page, 160) || t(title, 160), store: t(p.store, 120), storeId: t(p.storeId, 60) };
+  }
+
+  /** The line under the form: it is for DocuRide itself, not for a wrong bill. */
+  function reportHint(key) {
+    return "This is for problems with DocuRide itself." + (key === "AX" ? " If a bill or amount is wrong, use Report a Discrepancy on that line." : "");
   }
 
   // ── the page ─────────────────────────────────────────────────────────
@@ -310,6 +351,17 @@
     ".me .mt b{display:block;font-size:13px;font-weight:700}.me .mt small{display:block;font-size:12px;font-weight:500;color:#a5adcb}" +
     ":is(.wide,.sheet) .me:hover,:is(.wide,.sheet) .me:focus-visible{background:rgba(255,255,255,.06)}" +
     ".sheet .me{margin-top:4px;padding:4px}.sheet .me .ini{width:36px;height:36px;border-radius:10px}" +
+    // Report a Problem: a small icon over its name on the slim rail, a full row when the names show.
+    ".rp{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;width:52px;margin:10px -6px 0;padding:8px 0;border:0;border-radius:12px;background:transparent;color:#d5daeb;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}" +
+    ".rp svg{flex:none;width:19px;height:19px}" +
+    ".rp span{font-size:10.5px;font-weight:600;line-height:1.25;text-align:center}" +
+    ".rp:hover,.rp:focus-visible{color:#fff;background:rgba(255,255,255,.1);outline:none}" +
+    ".rp:focus-visible{box-shadow:0 0 0 2px #fff}" +
+    ":is(.wide,.sheet) .rp{flex-direction:row;gap:12px;width:100%;margin:10px 0 0;padding:0;color:#f5f7ff}" +
+    ":is(.wide,.sheet) .rp i{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}" +
+    ":is(.wide,.sheet) .rp span{font-size:13px;font-weight:700}" +
+    ".rp i{display:grid;font-style:normal}" +
+    ".sheet .rp{margin-top:4px;padding:4px}.sheet .rp i{width:36px;height:36px;border-radius:10px}" +
     ".fab,.sheet{display:none}" +
     "@media (max-width:720px){" +
     ".rail{display:none}" +
@@ -352,6 +404,46 @@
     ".alt{display:inline-block;margin-top:12px;padding:4px;border:0;background:none;color:#b4bcff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}" +
     ".go:focus-visible,.alt:focus-visible{outline:2px solid #fff;outline-offset:2px}";
 
+  // The Report a Problem form, in its own shadow root over the whole page.
+  var REPORT_STYLE =
+    ":host{all:initial}" +
+    "*{box-sizing:border-box}" +
+    "[hidden]{display:none!important}" +
+    ".veil{position:fixed;inset:0;z-index:2147483500;display:grid;place-items:center;padding:16px;background:rgba(6,9,20,.5);" +
+    "font-family:'Plus Jakarta Sans Variable','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#101628;color-scheme:light}" +
+    ".card{display:flex;flex-direction:column;width:100%;max-width:520px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}" +
+    ".head{flex:none;display:flex;align-items:center;gap:11px;padding:15px 20px;color:#fff;background:#242b48}" +
+    ".head svg{width:20px;height:20px}" +
+    "h2{margin:0;font-size:18px;line-height:1.25;font-weight:700;letter-spacing:-.01em}" +
+    ".body{padding:18px 20px 20px;overflow-y:auto;overscroll-behavior:contain}" +
+    ".lab{display:block;margin:0 0 6px;padding:0;font-size:14px;font-weight:700;line-height:1.35}" +
+    "textarea,select{display:block;width:100%;margin:0;border:1px solid #cfd5e2;border-radius:10px;background:#fff;color:#101628;font:inherit;font-size:14.5px;line-height:1.4;outline:none}" +
+    "textarea{height:92px;min-height:72px;padding:10px 12px;resize:vertical}" +
+    "select{height:42px;padding:0 34px 0 12px;appearance:none;-webkit-appearance:none;cursor:pointer;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235b6478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:right 12px center}" +
+    "textarea:focus,select:focus{border-color:#4a568f;box-shadow:0 0 0 3px rgba(74,86,143,.2)}" +
+    ".f{margin:0 0 16px;padding:0;border:0;min-width:0}" +
+    ".two{display:grid;grid-template-columns:1fr 1fr;gap:10px}" +
+    ".opt{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border:1px solid #cfd5e2;border-radius:10px;font-size:14.5px;font-weight:600;cursor:pointer}" +
+    ".opt:has(input:checked){border-color:#4a568f;box-shadow:inset 0 0 0 1px #4a568f}" +
+    ".opt:has(input:focus-visible){outline:3px solid rgba(74,86,143,.35);outline-offset:1px}" +
+    ".opt input{flex:none;appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;border:1.5px solid #cfd5e2;border-radius:50%;background:#fff;cursor:pointer;outline:none}" +
+    ".opt input:checked{border:6px solid #4a568f}" +
+    "dl{margin:0;border:1px solid #dfe3ec;border-radius:10px;background:#f8fafa;font-size:14px;line-height:1.4;overflow:hidden}" +
+    "dl div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;padding:7px 12px}" +
+    "dl div+div{border-top:1px solid #dfe3ec}" +
+    "dt{color:#5b6478}dd{margin:0;font-weight:600;overflow-wrap:anywhere}" +
+    ".hint{margin:12px 0 0;font-size:13px;line-height:1.45;color:#5b6478}" +
+    ".bad{margin:14px 0 0;padding:9px 12px;border-radius:10px;font-size:13.5px;font-weight:600;line-height:1.4;color:#a51d24;background:#fdecec}" +
+    ".acts{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}" +
+    "button{height:42px;padding:0 18px;border-radius:10px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}" +
+    ".no{border:1px solid #cfd5e2;background:#fff;color:#101628}.no:hover{border-color:#8b94a8}" +
+    ".go{border:0;background:#3a4570;color:#fff}.go:hover{background:#2f395f}.go:disabled{opacity:.6;cursor:default}" +
+    "button:focus-visible{outline:3px solid rgba(74,86,143,.45);outline-offset:2px}" +
+    ".sent{margin:0;font-size:15px;line-height:1.5}.sent b{display:block;margin-bottom:4px;font-size:17px}" +
+    "@media (max-width:720px){textarea,select{font-size:16px}.veil{padding:12px}.body{padding:16px}.head{padding:14px 16px}.acts button{flex:1}.two{grid-template-columns:2fr 3fr}.opt{white-space:nowrap}}" +
+    "@media (max-width:350px){.two{grid-template-columns:1fr}}" +
+    "@media print{.veil{display:none}}";
+
   // Room for the rail, set on the page itself (outside the shadow root). A page
   // with its own fixed left-hand panel moves it over by
   // var(--docuride-switcher-width, 0px).
@@ -366,6 +458,7 @@
 
   var SVG_NS = "http://www.w3.org/2000/svg";
   var NEW_TAB_ICON = ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"];
+  var REPORT_ICON = ["M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z", "M12.5 7.7v4.4", "M12.5 15.4h.01"];
   var OPEN_ICON = ["M6 17l5-5-5-5", "M13 17l5-5-5-5"];
 
   function svg(doc, paths) {
@@ -403,7 +496,8 @@
   }
 
   // me: { initials, edit } for the initials button, or null for none.
-  function mountInto(win, apps, me) {
+  // report: opens Report a Problem.
+  function mountInto(win, apps, me, report) {
     var doc = win.document;
     var here = currentKey(apps, win.location.hostname);
     var host = doc.createElement("docuride-switcher");
@@ -481,7 +575,24 @@
       list.appendChild(item(a, true));
     });
     rail.appendChild(list);
-    rail.appendChild(hint());
+    if (apps.length) rail.appendChild(hint());
+    function reportButton(before) {
+      var b = doc.createElement("button");
+      b.className = "rp";
+      b.type = "button";
+      b.setAttribute("aria-haspopup", "dialog");
+      var i = doc.createElement("i");
+      i.appendChild(svg(doc, REPORT_ICON));
+      b.appendChild(i);
+      b.appendChild(text(doc, "span", "", "Report a Problem"));
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (before) before();
+        report();
+      });
+      return b;
+    }
+    rail.appendChild(reportButton());
     function meButton() {
       var b = doc.createElement("button");
       b.className = "me";
@@ -540,10 +651,13 @@
     var sheet = doc.createElement("nav");
     sheet.className = "sheet";
     sheet.setAttribute("aria-label", "DocuRide apps");
-    sheet.appendChild(text(doc, "div", "head", "Your apps"));
+    if (apps.length) sheet.appendChild(text(doc, "div", "head", "Your apps"));
     apps.forEach(function (a) {
       sheet.appendChild(item(a, false));
     });
+    sheet.appendChild(reportButton(function () {
+      setOpen(false);
+    }));
     if (me && me.initials) sheet.appendChild(meButton());
     function setOpen(open) {
       sheet.classList.toggle("open", open);
@@ -754,8 +868,290 @@
     return close;
   }
 
+  // ── report a problem ─────────────────────────────────────────────────
+
+  function askProblems(win, token, body) {
+    return win
+      .fetch(SUPABASE_URL + "/functions/v1/hq-problems", {
+        method: "POST",
+        headers: { apikey: PUBLISHABLE_KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      .then(function (r) {
+        return r
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (j) {
+            return { ok: r.ok, body: j || {} };
+          });
+      });
+  }
+
+  /**
+   * The form. draft: { what, stopped } typed earlier and not sent, kept when
+   * the form is closed by Escape or a click outside. onClose runs once.
+   * Returns a function that closes it.
+   */
+  function openReport(win, person, platform, draft, onClose) {
+    var doc = win.document;
+    var place = readPlace(win.DocuRidePlace, doc.title);
+    var link = win.location.href; // where they were when they opened the form
+    var back = doc.activeElement;
+    var host = doc.createElement("docuride-report");
+    var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    // Typing and clicking in the form is the form's alone: no app shortcut or click-away sees it.
+    ["keydown", "keyup", "keypress", "input", "change", "click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "focusin", "paste"].forEach(function (type) {
+      host.addEventListener(type, function (e) {
+        e.stopPropagation();
+      });
+    });
+    var style = doc.createElement("style");
+    style.textContent = REPORT_STYLE;
+    shadow.appendChild(style);
+    function el(tag, cls, parent) {
+      var n = doc.createElement(tag);
+      if (cls) n.className = cls;
+      if (parent) parent.appendChild(n);
+      return n;
+    }
+    var veil = el("div", "veil", shadow);
+    var form = el("form", "card", veil);
+    form.noValidate = true;
+    form.setAttribute("role", "dialog");
+    form.setAttribute("aria-modal", "true");
+    form.setAttribute("aria-labelledby", "t");
+    var head = el("div", "head", form);
+    head.appendChild(svg(doc, REPORT_ICON));
+    var h = text(doc, "h2", "", "Report a Problem");
+    h.id = "t";
+    head.appendChild(h);
+    var body = el("div", "body", form);
+
+    var f1 = el("div", "f", body);
+    var l1 = text(doc, "label", "lab", "What Happened?");
+    l1.htmlFor = "what";
+    f1.appendChild(l1);
+    var what = el("textarea", "", f1);
+    what.id = "what";
+    what.maxLength = 4000;
+    what.required = true;
+    what.value = draft.what;
+    what.addEventListener("input", function () {
+      draft.what = what.value;
+      fail("");
+    });
+
+    var f2 = el("fieldset", "f", body);
+    f2.appendChild(text(doc, "legend", "lab", "Can You Keep Working?"));
+    var two = el("div", "two", f2);
+    [["Yes", false], ["No, I'm Stopped", true]].forEach(function (o) {
+      var l = el("label", "opt", two);
+      var i = el("input", "", l);
+      i.type = "radio";
+      i.name = "stopped";
+      i.checked = draft.stopped === o[1];
+      i.addEventListener("change", function () {
+        if (i.checked) draft.stopped = o[1];
+      });
+      l.appendChild(doc.createTextNode(o[0]));
+    });
+
+    // The page didn't say which store: ask.
+    var f3 = el("div", "f", body);
+    var l3 = text(doc, "label", "lab", "Which Store?");
+    l3.htmlFor = "store";
+    f3.appendChild(l3);
+    var pick = el("select", "", f3);
+    pick.id = "store";
+    f3.hidden = Boolean(place.store || place.storeId);
+
+    var f4 = el("div", "", body);
+    f4.appendChild(text(doc, "span", "lab", "Sent with Your Report"));
+    var dl = el("dl", "", f4);
+    function row(name, value) {
+      var d = el("div", "", dl);
+      d.appendChild(text(doc, "dt", "", name));
+      d.appendChild(text(doc, "dd", "", value));
+      return d;
+    }
+    row("From", person.name || person.email || "You");
+    row("Platform", platform.name);
+    var storeRow = row("Store", place.store);
+    storeRow.hidden = !place.store;
+    row("Page", place.page);
+    body.appendChild(text(doc, "p", "hint", reportHint(platform.key)));
+    var bad = text(doc, "p", "bad", "");
+    bad.setAttribute("role", "alert");
+    bad.hidden = true;
+    body.appendChild(bad);
+    var acts = el("div", "acts", body);
+    var no = text(doc, "button", "no", "Cancel");
+    no.type = "button";
+    acts.appendChild(no);
+    var go = text(doc, "button", "go", "Send Report");
+    go.type = "submit";
+    acts.appendChild(go);
+
+    function option(value, label) {
+      var o = text(doc, "option", "", label);
+      o.value = value;
+      pick.appendChild(o);
+    }
+    function useStores(list) {
+      pick.textContent = "";
+      pick.disabled = false;
+      if (list.length === 0) {
+        f3.hidden = true; // nothing to choose from: send without one
+      } else if (list.length === 1) {
+        f3.hidden = true;
+        place.store = list[0].name;
+        place.storeId = list[0].id;
+        storeRow.lastChild.textContent = place.store;
+        storeRow.hidden = false;
+      } else {
+        option("", "Choose a Store");
+        list.forEach(function (s) {
+          option(s.id, s.name);
+        });
+        option("none", "Not About One Store");
+      }
+    }
+    if (!f3.hidden) {
+      option("", "Loading Stores\u2026");
+      pick.disabled = true;
+      var s0 = readSession(doc.cookie);
+      (s0 ? askProblems(win, s0.token, { action: "stores", platform: platform.key }) : Promise.resolve({ ok: false }))
+        .then(function (r) {
+          useStores(r.ok && Array.isArray(r.body.stores) ? r.body.stores : []);
+        })
+        .catch(function () {
+          useStores([]);
+        });
+    }
+
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      if (host.parentNode) host.parentNode.removeChild(host);
+      try {
+        if (back && back.focus) back.focus();
+      } catch (e) {
+        /* fine */
+      }
+      onClose();
+    }
+    function fail(msg) {
+      bad.textContent = msg;
+      bad.hidden = !msg;
+      if (msg && bad.scrollIntoView) bad.scrollIntoView({ block: "nearest" });
+    }
+    function sent() {
+      draft.what = "";
+      draft.stopped = false;
+      body.textContent = "";
+      var p = el("p", "sent", body);
+      p.setAttribute("role", "status");
+      p.appendChild(text(doc, "b", "", "Report Sent"));
+      p.appendChild(doc.createTextNode("Thank you. You'll get an email when it's fixed."));
+      var a = el("div", "acts", body);
+      var done = text(doc, "button", "go", "Close");
+      done.type = "button";
+      done.addEventListener("click", close);
+      a.appendChild(done);
+      done.focus();
+    }
+    var sending = false;
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (sending) return;
+      if (!what.value.trim()) {
+        fail("Tell us what happened.");
+        what.focus();
+        return;
+      }
+      if (!f3.hidden && !pick.disabled && !pick.value) {
+        fail("Choose a store.");
+        pick.focus();
+        return;
+      }
+      var s = readSession(doc.cookie);
+      if (!s || s.user !== person.id) return fail("You're signed out. Sign in, then send it again.");
+      if (tokenExpired(s, Date.now())) return fail("Your sign-in is refreshing. Wait a few seconds, then send it again.");
+      var picked = !f3.hidden && pick.value && pick.value !== "none" ? pick.value : "";
+      sending = true;
+      go.disabled = true;
+      go.textContent = "Sending\u2026";
+      fail("");
+      askProblems(win, s.token, {
+        action: "send",
+        what: what.value,
+        stopped: draft.stopped,
+        platform: platform.key,
+        store_id: place.storeId || picked,
+        store: place.store,
+        page: place.page,
+        link: link,
+      })
+        .then(function (r) {
+          if (r.ok) return sent();
+          fail(typeof r.body.error === "string" && r.body.error ? r.body.error : "Your report wasn't sent. Try again.");
+        })
+        .catch(function () {
+          fail("Your report wasn't sent. Check your connection and try again.");
+        })
+        .then(function () {
+          sending = false;
+          go.disabled = false;
+          go.textContent = "Send Report";
+        });
+    });
+    no.addEventListener("click", function () {
+      draft.what = "";
+      draft.stopped = false;
+      close();
+    });
+    veil.addEventListener("mousedown", function (e) {
+      if (e.target === veil && !sending) close();
+    });
+    form.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !sending) {
+        e.preventDefault();
+        close();
+      }
+      if (e.key !== "Tab") return;
+      // Tab stays inside the form.
+      var all = [].slice.call(form.querySelectorAll("textarea,select,input,button")).filter(function (n) {
+        return !n.disabled && n.getClientRects().length > 0 && (n.type !== "radio" || n.checked);
+      });
+      var at = all.indexOf(shadow.activeElement);
+      if (e.shiftKey ? at <= 0 : at === all.length - 1) {
+        e.preventDefault();
+        all[e.shiftKey ? all.length - 1 : 0].focus();
+      }
+    });
+    doc.body.appendChild(host);
+    what.focus();
+    return close;
+  }
+
   function start(win) {
     var doc = win.document;
+    var reporting = null; // { close, user } while Report a Problem is open
+    var draft = { what: "", stopped: false, user: null };
+
+    function report(apps) {
+      var p = readPerson(doc.cookie);
+      if (!p || reporting) return;
+      if (draft.user !== p.id) draft = { what: "", stopped: false, user: p.id };
+      var close = openReport(win, p, platformOf(apps, win.location.hostname), draft, function () {
+        reporting = null;
+      });
+      reporting = { close: close, user: p.id };
+    }
+
     var shownFor = null; // the person the rail is showing for, and their apps
     var unmount = null;
     var asking = null;
@@ -816,11 +1212,9 @@
       var sig = user + "|" + initials + "|" + JSON.stringify(apps);
       if (shownFor === sig) return;
       hide();
-      if (!shouldShow(apps)) {
-        shownFor = sig;
-        return;
-      }
-      unmount = mountInto(win, apps, { initials: initials, edit: editInitials });
+      unmount = mountInto(win, apps, { initials: initials, edit: editInitials }, function () {
+        report(apps);
+      });
       shownFor = sig;
     }
 
@@ -896,7 +1290,9 @@
     openCookie: openCookie,
     cleanApps: cleanApps,
     currentKey: currentKey,
-    shouldShow: shouldShow,
+    platformOf: platformOf,
+    readPlace: readPlace,
+    reportHint: reportHint,
     shortName: shortName,
     lookOf: lookOf,
     readPerson: readPerson,

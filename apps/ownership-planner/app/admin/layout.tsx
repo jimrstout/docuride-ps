@@ -104,7 +104,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </header>
         <main className="ad-main">{children}</main>
       </div>
-      {/* The DocuRide app switcher: staff with two or more DocuRide apps get a rail on the left (public/docuride-switcher.js). Admin only, never on the customer-facing planner. */}
+      {/* The DocuRide app switcher: a rail on the left, with Report a Problem (public/docuride-switcher.js). Admin only, never on the customer-facing planner. */}
       <Script src="/docuride-switcher.js" strategy="afterInteractive" />
     </div>
     </WorkingArea>
