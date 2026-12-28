@@ -291,6 +291,214 @@
     return { page: t(p.page, 160) || t(title, 160), store: t(p.store, 120), storeId: t(p.storeId, 60) };
   }
 
+  // What went wrong lately on this page, for a report: the last errors, and the
+  // last requests that failed. Kept in memory only, and sent only with a report.
+  // Never what a request carried, beyond the name of the action it asked for.
+  var KEEP = 15;
+
+  /** One line of an error, with sign-in codes and what follows a "?" in a link taken out. */
+  function scrub(v) {
+    return String(v === null || v === undefined ? "" : v)
+      .replace(/(https?:\/\/[^\s?#"'<>)]+)[?#][^\s"'<>)]*/g, "$1")
+      .replace(/eyJ[\w-]{6,}(\.[\w-]*)*/g, "[removed]")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 400);
+  }
+  /** "yowevfcferhbbmpmedqq.supabase.co/functions/v1/ax-api": where a request went, and nothing after it. */
+  function bareUrl(v, base) {
+    try {
+      var u = new URL(String(v), base);
+      return (u.origin + u.pathname).slice(0, 300);
+    } catch (e) {
+      return "";
+    }
+  }
+  /** The name of the action a request asked for ({ "action": "ap_overview", ... }), or "". */
+  function actionOf(body) {
+    var m = typeof body === "string" ? /"action"\s*:\s*"([\w.-]{1,60})"/.exec(body.slice(0, 2000)) : null;
+    return m ? m[1] : "";
+  }
+
+  /** Starts keeping them. Watching only: every error and every request goes on exactly as it was. */
+  function watchPage(win) {
+    var log = { opened: new Date().toISOString(), errors: [], failed: [] };
+    function keep(list, item) {
+      item.at = new Date().toISOString();
+      list.push(item);
+      if (list.length > KEEP) list.shift();
+    }
+    function failed(status, method, url, action) {
+      var u = bareUrl(url, win.location.href);
+      if (u) keep(log.failed, { status: status, method: method, url: u, action: action });
+    }
+    function said(v) {
+      if (v && typeof v === "object" && "message" in v) return (v.name || "Error") + ": " + v.message;
+      if (typeof v !== "object") return String(v);
+      try {
+        return JSON.stringify(v);
+      } catch (e) {
+        return String(v);
+      }
+    }
+    win.addEventListener(
+      "error",
+      function (e) {
+        var t = e.target;
+        if (t && t !== win && (t.src || t.href)) failed(0, "GET", t.src || t.href, "");
+        else if (e.message) keep(log.errors, { message: scrub(e.message + (e.filename ? " at " + bareUrl(e.filename, win.location.href) + ":" + (e.lineno || 0) : "")) });
+      },
+      true
+    );
+    win.addEventListener("unhandledrejection", function (e) {
+      keep(log.errors, { message: scrub(said(e.reason)) });
+    });
+    var con = win.console;
+    var logError = con && con.error;
+    if (logError) {
+      con.error = function () {
+        try {
+          keep(log.errors, { message: scrub([].slice.call(arguments).map(said).join(" ")) });
+        } catch (e) {
+          /* never in the way of the page */
+        }
+        return logError.apply(con, arguments);
+      };
+    }
+    var fetch = win.fetch;
+    if (fetch) {
+      win.fetch = function (input, init) {
+        var sent = fetch.apply(this === undefined ? win : this, arguments);
+        try {
+          var url = input && typeof input === "object" && "url" in input ? input.url : String(input);
+          var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+          var action = actionOf(init && init.body);
+          sent.then(
+            function (r) {
+              if (r.status >= 400) failed(r.status, method, url, action);
+            },
+            function (e) {
+              // A request the page itself called off isn't a problem.
+              if (!e || e.name !== "AbortError") failed(0, method, url, action);
+            }
+          );
+        } catch (e) {
+          /* never in the way of the page */
+        }
+        return sent;
+      };
+    }
+    return log;
+  }
+
+  /** The details sent with a report. */
+  function detailsOf(win, log) {
+    var scr = win.screen || {};
+    return {
+      title: String(win.document.title || "").slice(0, 200),
+      window: win.innerWidth + " x " + win.innerHeight,
+      screen: (scr.width || 0) + " x " + (scr.height || 0),
+      zoom: Math.round((win.devicePixelRatio || 1) * 100) / 100,
+      touch: Boolean(win.navigator && win.navigator.maxTouchPoints > 0),
+      opened: log.opened,
+      errors: log.errors.slice(),
+      failed: log.failed.slice(),
+    };
+  }
+
+  // ── the screenshot ───────────────────────────────────────────────────
+  // Drawn from the page itself, so no permission is asked, by html2canvas-pro:
+  // one copy, on HQ, fetched only when someone opens the form.
+  var CAMERA = "https://hq.docuride.com/docuride-screenshot.js";
+  var SECRET_FIELD = /pass(word|code)|secret|token|api.?key|\bkey\b|\bssn\b|social.?sec|routing|account.?(no\b|num)|card.?(no\b|num)|\bcvv|\bcvc|cc-|licen[sc]e.?(no\b|num)/i;
+
+  /** Covers Social Security and card numbers in a line of text. */
+  function coverNumbers(t) {
+    return t.replace(/\b\d{3}-\d{2}-\d{4}\b/g, "\u2022\u2022\u2022-\u2022\u2022-\u2022\u2022\u2022\u2022").replace(/\b(?:\d{4}[ -]){3}\d{1,4}\b/g, "\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022");
+  }
+  /** True for a field that holds a password, a key, or an ID, bank or card number. */
+  function isSecretField(names) {
+    return SECRET_FIELD.test(names.join(" "));
+  }
+  // Runs on the copy the picture is drawn from, never the page itself.
+  function coverSecrets(doc) {
+    [].forEach.call(doc.querySelectorAll("input,textarea"), function (f) {
+      var type = (f.getAttribute("type") || "text").toLowerCase();
+      if (/^(hidden|checkbox|radio|submit|button|reset|image|range|color|file)$/.test(type)) return;
+      var label = f.id && doc.querySelector('label[for="' + f.id.replace(/["\\]/g, "\\$&") + '"]');
+      label = label || (f.closest && f.closest("label"));
+      var names = [f.name, f.id, f.getAttribute("autocomplete"), f.getAttribute("aria-label"), f.getAttribute("placeholder"), label && label.textContent];
+      var v = f.value ? (type === "password" || isSecretField(names) ? "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" : coverNumbers(f.value)) : "";
+      if (type === "password") f.setAttribute("type", "text");
+      if (v !== f.value) {
+        f.value = v;
+        if (f.tagName === "TEXTAREA") f.textContent = v;
+        else f.setAttribute("value", v);
+      }
+    });
+    var walk = doc.createTreeWalker(doc.body, 4);
+    while (walk.nextNode()) {
+      var n = walk.currentNode;
+      var c = coverNumbers(n.data);
+      if (c !== n.data) n.data = c;
+    }
+  }
+  var camera = null;
+  function loadCamera(win) {
+    if (typeof win.html2canvas === "function") return Promise.resolve(win.html2canvas);
+    if (!camera) {
+      camera = new Promise(function (resolve, reject) {
+        var s = win.document.createElement("script");
+        s.src = CAMERA;
+        s.async = true;
+        s.onload = function () {
+          if (typeof win.html2canvas === "function") resolve(win.html2canvas);
+          else reject(new Error("no camera"));
+        };
+        s.onerror = function () {
+          camera = null; // try again next time
+          reject(new Error("no camera"));
+        };
+        win.document.head.appendChild(s);
+      });
+    }
+    return camera;
+  }
+  /** The part of the page on screen, as a JPEG data: link. */
+  function takeScreenshot(win) {
+    var doc = win.document;
+    // On a very long page, rows far below the screen are left out, so typing isn't held up.
+    var long = doc.getElementsByTagName("*").length > 4000;
+    return loadCamera(win)
+      .then(function (draw) {
+        return draw(doc.body, {
+          backgroundColor: "#ffffff",
+          logging: false,
+          useCORS: true,
+          scale: Math.min(win.devicePixelRatio || 1, 1.5),
+          x: win.scrollX,
+          y: win.scrollY,
+          width: win.innerWidth,
+          height: win.innerHeight,
+          windowWidth: win.innerWidth,
+          windowHeight: win.innerHeight,
+          ignoreElements: function (n) {
+            if (n.tagName === "DOCURIDE-REPORT" || n.tagName === "IFRAME" || n.tagName === "SCRIPT") return true;
+            return long && (n.tagName === "TR" || n.tagName === "LI") && n.getBoundingClientRect().top > win.innerHeight * 2;
+          },
+          onclone: coverSecrets,
+        });
+      })
+      .then(function (pic) {
+        var k = Math.min(1, 1600 / Math.max(pic.width, pic.height));
+        var c = doc.createElement("canvas");
+        c.width = Math.max(1, Math.round(pic.width * k));
+        c.height = Math.max(1, Math.round(pic.height * k));
+        c.getContext("2d").drawImage(pic, 0, 0, c.width, c.height);
+        return c.toDataURL("image/jpeg", 0.75);
+      });
+  }
+
   /** The line under the form: it is for DocuRide itself, not for a wrong bill. */
   function reportHint(key) {
     return "This is for problems with DocuRide itself." + (key === "AX" ? " If a bill or amount is wrong, use Report a Discrepancy on that line." : "");
@@ -432,6 +640,10 @@
     "dl div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;padding:7px 12px}" +
     "dl div+div{border-top:1px solid #dfe3ec}" +
     "dt{color:#5b6478}dd{margin:0;font-weight:600;overflow-wrap:anywhere}" +
+    ".shot{display:flex;align-items:center;gap:14px;margin:12px 0 0;min-height:66px;font-size:13px;line-height:1.45;color:#5b6478}" +
+    ".shot span{flex:none;display:block;width:104px;height:66px;overflow:hidden;border:1px solid #cfd5e2;border-radius:8px;background:#fff}" +
+    ".shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}" +
+    ".shot button{display:block;height:auto;margin:2px 0 0;padding:3px 0;border:0;background:none;color:#3a4570;font-size:13.5px;text-decoration:underline}" +
     ".hint{margin:12px 0 0;font-size:13px;line-height:1.45;color:#5b6478}" +
     ".bad{margin:14px 0 0;padding:9px 12px;border-radius:10px;font-size:13.5px;font-weight:600;line-height:1.4;color:#a51d24;background:#fdecec}" +
     ".acts{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}" +
@@ -894,7 +1106,7 @@
    * the form is closed by Escape or a click outside. onClose runs once.
    * Returns a function that closes it.
    */
-  function openReport(win, person, platform, draft, onClose) {
+  function openReport(win, person, platform, draft, log, onClose) {
     var doc = win.document;
     var place = readPlace(win.DocuRidePlace, doc.title);
     var link = win.location.href; // where they were when they opened the form
@@ -981,6 +1193,51 @@
     var storeRow = row("Store", place.store);
     storeRow.hidden = !place.store;
     row("Page", place.page);
+    // The screenshot: taken as the form opens, shown here, and theirs to leave out.
+    var shot = el("div", "shot", f4);
+    var picture = "";
+    var wanted = true;
+    var details = detailsOf(win, log);
+    shot.textContent = "Taking a screenshot\u2026";
+    function showShot(message) {
+      shot.textContent = message || "";
+      shot.style.minHeight = message ? "0" : "";
+      if (message || !picture) return;
+      var img = doc.createElement("img");
+      img.alt = "Screenshot of this page";
+      img.src = picture;
+      var frame = el("span", "", shot);
+      frame.appendChild(img);
+      var side = el("div", "", shot);
+      side.appendChild(doc.createTextNode("A screenshot of this page goes with it."));
+      var drop = text(doc, "button", "", "Remove Screenshot");
+      drop.type = "button";
+      drop.addEventListener("click", function () {
+        wanted = false;
+        picture = "";
+        showShot("No screenshot will be sent.");
+        what.focus();
+      });
+      side.appendChild(drop);
+    }
+    function snap() {
+      return takeScreenshot(win).then(
+        function (p) {
+          if (!wanted) return;
+          picture = p;
+          showShot();
+        },
+        function () {
+          showShot("A screenshot couldn't be taken. Your report still sends.");
+        }
+      );
+    }
+    // After the form has been drawn, so it opens at once.
+    var snapping = new Promise(function (resolve) {
+      win.setTimeout(function () {
+        snap().then(resolve, resolve);
+      }, 60);
+    });
     body.appendChild(text(doc, "p", "hint", reportHint(platform.key)));
     var bad = text(doc, "p", "bad", "");
     bad.setAttribute("role", "alert");
@@ -1085,16 +1342,27 @@
       go.disabled = true;
       go.textContent = "Sending\u2026";
       fail("");
-      askProblems(win, s.token, {
-        action: "send",
-        what: what.value,
-        stopped: draft.stopped,
-        platform: platform.key,
-        store_id: place.storeId || picked,
-        store: place.store,
-        page: place.page,
-        link: link,
-      })
+      // A screenshot still being taken gets a few seconds more; the report never waits on it for long.
+      Promise.race([
+        snapping,
+        new Promise(function (resolve) {
+          win.setTimeout(resolve, 5000);
+        }),
+      ])
+        .then(function () {
+          return askProblems(win, s.token, {
+            action: "send",
+            what: what.value,
+            stopped: draft.stopped,
+            platform: platform.key,
+            store_id: place.storeId || picked,
+            store: place.store,
+            page: place.page,
+            link: link,
+            details: details,
+            screenshot: picture,
+          });
+        })
         .then(function (r) {
           if (r.ok) return sent();
           fail(typeof r.body.error === "string" && r.body.error ? r.body.error : "Your report wasn't sent. Try again.");
@@ -1139,6 +1407,7 @@
 
   function start(win) {
     var doc = win.document;
+    var log = watchPage(win);
     var reporting = null; // { close, user } while Report a Problem is open
     var draft = { what: "", stopped: false, user: null };
 
@@ -1146,7 +1415,7 @@
       var p = readPerson(doc.cookie);
       if (!p || reporting) return;
       if (draft.user !== p.id) draft = { what: "", stopped: false, user: p.id };
-      var close = openReport(win, p, platformOf(apps, win.location.hostname), draft, function () {
+      var close = openReport(win, p, platformOf(apps, win.location.hostname), draft, log, function () {
         reporting = null;
       });
       reporting = { close: close, user: p.id };
@@ -1293,6 +1562,12 @@
     platformOf: platformOf,
     readPlace: readPlace,
     reportHint: reportHint,
+    scrub: scrub,
+    bareUrl: bareUrl,
+    actionOf: actionOf,
+    watchPage: watchPage,
+    coverNumbers: coverNumbers,
+    isSecretField: isSecretField,
     shortName: shortName,
     lookOf: lookOf,
     readPerson: readPerson,

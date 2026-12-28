@@ -183,3 +183,46 @@ test("a fresher record from Auth replaces the person but never the tokens", () =
   assert.equal(next.user.user_metadata.initials, "JRS");
   assert.equal(sw.sessionWithUser(text, { id: "someone-else" }), null);
 });
+
+test("a report's errors and requests lose sign-in codes and whatever follows a ?", () => {
+  const sw = load();
+  assert.equal(sw.scrub("Failed https://a.test/x?name=Lee  Bearer eyJhbGciOi.eyJzdWIi.sig"), "Failed https://a.test/x Bearer [removed]");
+  assert.equal(sw.bareUrl("/functions/v1/ax-api?x=1#y", "https://ax.docuride.com/ap"), "https://ax.docuride.com/functions/v1/ax-api");
+  assert.equal(sw.actionOf('{"action":"ap_list","customer":"Lee"}'), "ap_list");
+  assert.equal(sw.actionOf('{"customer":"Lee"}'), "");
+  assert.equal(sw.actionOf(null), "");
+});
+
+test("watching a page changes nothing about its requests, and keeps only the failures", async () => {
+  const sw = load();
+  const answers = { "/ok": { status: 200 }, "/bad": { status: 500 } };
+  const gone = new TypeError("Failed to fetch");
+  const calledOff = Object.assign(new Error("x"), { name: "AbortError" });
+  const real = [];
+  const win = {
+    location: { href: "https://ax.docuride.com/" }, addEventListener() {}, console: { error() { real.push([...arguments]); } },
+    fetch(u) { return u === "/gone" ? Promise.reject(gone) : u === "/off" ? Promise.reject(calledOff) : Promise.resolve(answers[u]); },
+  };
+  const log = sw.watchPage(win);
+  assert.equal(await win.fetch("/ok"), answers["/ok"]);
+  assert.equal(await win.fetch("/bad", { method: "post", body: '{"action":"save"}' }), answers["/bad"]);
+  await assert.rejects(win.fetch("/gone"), (e) => e === gone);
+  await assert.rejects(win.fetch("/off"), (e) => e === calledOff);
+  assert.deepEqual([...log.failed].map((f) => [f.status, f.method, f.url, f.action]), [
+    [500, "POST", "https://ax.docuride.com/bad", "save"],
+    [0, "GET", "https://ax.docuride.com/gone", ""],
+  ]);
+  win.console.error("Broke", new Error("here"));
+  assert.equal(real.length, 1);
+  assert.equal(log.errors[0].message, "Broke Error: here");
+  for (let i = 0; i < 40; i++) win.console.error("x");
+  assert.equal(log.errors.length, 15);
+});
+
+test("the screenshot covers passwords, keys, and Social Security and card numbers", () => {
+  const sw = load();
+  for (const n of ["password", "API Key", "Social Security Number", "ssn", "cc-number", "Account Number", "Routing", "Driver's License No"]) assert.equal(sw.isSecretField([null, n]), true, n);
+  for (const n of ["Customer Name", "Stock Number", "VIN", "Search Accounts", "Keyword"]) assert.equal(sw.isSecretField([null, n]), false, n);
+  assert.ok(!/\d/.test(sw.coverNumbers("123-45-6789 and 4111 1111 1111 1111")));
+  assert.equal(sw.coverNumbers("RO 12345, 304-555-0100, $1,234.56, 2026-12-28"), "RO 12345, 304-555-0100, $1,234.56, 2026-12-28");
+});
